@@ -1,0 +1,4 @@
+# OhanaLabs Vionix integration (not upstream): keep the image build context small.
+.git
+build/
+build-*/

@@ -1,0 +1,66 @@
+name: 🐳 vionix docker (ripwire)
+run-name: "🐳 ripwire CLI image — ${{ github.event_name == 'pull_request' && format('PR #{0} {1}', github.event.pull_request.number, github.event.pull_request.head.sha) || github.ref_name }}"
+
+# OhanaLabs Vionix integration (not upstream). Builds the `ripwire` CLI image that Rekorda's code_* tools run at query
+# time (vionix-engram docs/design/reib20-code-intelligence-and-ripwire.md). It calls the shared reusable
+# ohanalabs-ai/github-platform docker-multiarch-cicd.yaml with the compose service `ripwire`
+# (docker-compose.vionix.yaml → ohanalabs/docker/ripwire.Dockerfile):
+#   - PR → ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire/pr/<n>:<sha7> (deleted on close);
+#   - merge/push to vionix/main → ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire:vionix-main-<sha7> (with the SBOM and
+#     SLSA provenance from the reusable workflow).
+# It is path-filtered to the sources and the OhanaLabs build inputs, and publishes to GHCR only.
+
+on:
+  pull_request:
+    branches: [vionix/main]
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - ".github/workflows/vionix-docker-ripwire.yaml"
+      - "src/**"
+      - "third_party/**"
+      - "queries/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "ohanalabs/docker/ripwire.Dockerfile"
+      - "docker-compose.vionix.yaml"
+      - ".dockerignore"
+  push:
+    branches: [vionix/main]
+    paths:
+      - ".github/workflows/vionix-docker-ripwire.yaml"
+      - "src/**"
+      - "third_party/**"
+      - "queries/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "ohanalabs/docker/ripwire.Dockerfile"
+      - "docker-compose.vionix.yaml"
+      - ".dockerignore"
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Image platforms: linux/amd64 (the default, the clusters' nodes; Macs run it through their Linux VM), or both when an arm64 build is really needed"
+        type: choice
+        options: [linux/amd64, "linux/amd64,linux/arm64"]
+        default: linux/amd64
+
+jobs:
+  docker-multiarch:
+    name: 🐳 docker (ripwire)
+    uses: ohanalabs-ai/github-platform/.github/workflows/docker-multiarch-cicd.yaml@main
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      pull-requests: write
+    with:
+      registry: ghcr.io
+      # amd64 only by default (owner 2026-11-01: the clusters are amd64). A C++23 LTO build under QEMU for arm64 is slow.
+      github-job-timeout-minutes: ${{ contains(inputs.platforms || 'linux/amd64', 'arm64') && 90 || 30 }}
+      platforms: ${{ inputs.platforms || 'linux/amd64' }}
+      docker-compose-target-service: ripwire
+      image-name-suffix: ripwire
+      docker-compose-file-name: docker-compose.vionix.yaml
+      push-attestations: false
