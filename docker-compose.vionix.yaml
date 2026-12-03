@@ -1,0 +1,44 @@
+####
+#### OhanaLabs Vionix integration of redhat-et/ripwire: the image this fork publishes.
+#### (Not upstream: an OhanaLabs-only file at the repo root; see ohanalabs/README.md for the upstream sync procedure.)
+####
+####   docker compose -f docker-compose.vionix.yaml build ripwire
+####   docker compose -f docker-compose.vionix.yaml run --rm ripwire /workspace/<repo> --for="<question>"
+####   docker compose -f docker-compose.vionix.yaml --profile smoke run --rm smoke
+####
+#### CI: .github/workflows/vionix-docker-ripwire.yaml calls ohanalabs-ai/github-platform docker-multiarch-cicd.yaml with
+#### `docker-compose-target-service: ripwire`, which publishes ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire:<branch>-<sha7>
+#### (vionix/main → vionix-main-<sha7>).
+####
+x-build-args: &build-args
+  RIPWIRE_UPSTREAM_VERSION: ${RIPWIRE_UPSTREAM_VERSION:-0.7.0}
+  VCS_REF: ${VCS_REF:-local}
+
+services:
+  # The CLI that Rekorda's code_* tools run at query time, in Substrate (network none, read-only checkout).
+  ripwire:
+    build:
+      context: .
+      dockerfile: ohanalabs/docker/ripwire.Dockerfile
+      args: *build-args
+    image: ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./data:/workspace:ro
+
+  # A one-shot smoke test (ohanalabs/docker/smoke.sh): determinism, --callers --json with path:line, --cochange, and
+  # the refusal exit code. It needs no network and no registry.
+  smoke:
+    profiles: [smoke]
+    image: ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire
+    network_mode: none
+    entrypoint: ["bash", "/smoke/smoke.sh"]
+    tmpfs: [/tmp]
+    environment:
+      HOME: /tmp
+    volumes:
+      - ./ohanalabs/docker/smoke.sh:/smoke/smoke.sh:ro

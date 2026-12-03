@@ -1,0 +1,53 @@
+name: 🧪 vionix smoke (ripwire)
+run-name: "🧪 ripwire image smoke — ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}"
+
+# OhanaLabs Vionix integration (not upstream). It builds the ripwire image on the runner (amd64) and runs
+# ohanalabs/docker/smoke.sh through docker compose with network none. The smoke covers:
+#   - determinism;
+#   - --callers --json with path:line;
+#   - --cochange on a git history;
+#   - the refusal exit code.
+# The PR fails if the image cannot do Rekorda's job. It needs no registry and no secrets.
+
+on:
+  pull_request:
+    branches: [vionix/main]
+  push:
+    branches: [vionix/main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vionix-smoke-ripwire-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: 🧪 smoke — determinism, callers --json, cochange, refusal
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - name: 🐳 build ripwire
+        run: docker compose -f docker-compose.vionix.yaml build ripwire
+      - name: 🧪 smoke (compose profile smoke)
+        run: |
+          set -o pipefail # the tee must not mask a smoke failure
+          docker compose -f docker-compose.vionix.yaml --profile smoke run --rm smoke 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+      - name: 📝 run summary
+        if: always()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          STATUS: ${{ job.status }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const p = `${process.env.RUNNER_TEMP}/smoke.log`;
+            const log = fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split('\n').filter((l) => /^(==>|ok |FAIL)/.test(l)).join('\n') : '(no smoke log — the build step failed)';
+            await core.summary
+              .addHeading('🧪 ripwire image smoke')
+              .addRaw(`Result: **${process.env.STATUS}** (network none)\n\n`)
+              .addCodeBlock(log, 'text')
+              .write();

@@ -1,0 +1,136 @@
+name: 🛠️ vionix C++ build (ripwire)
+run-name: "🛠️ ripwire C++ build (ubuntu x64 + macOS arm64) — ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}"
+
+# OhanaLabs Vionix integration (not upstream). This replaces upstream's CI, which this fork does not run.
+# Upstream's CI runs 35+ jobs per PR (six legs x four shards of a ~1 h gate suite, plus Windows, RHEL and ASan).
+# This fork builds the two platforms we use:
+#   - ubuntu-24.04, clang, Release: upstream's "light set" leg, and the libc the image runs on;
+#   - macos-26 (arm64, the latest macOS runner), AppleClang, Release: the laptop build, with the same Xcode
+#     and deployment target as upstream's release.yml.
+# Each leg checks:
+#   - the binary builds and reports emit=std::print;
+#   - two --no-cache runs are byte-identical, and the XML is well-formed (upstream's det-gate and G4);
+#   - ohanalabs/docker/smoke.sh passes against the built binary.
+# Upstream's full gate suite (test/pargates.py) is opt-in: workflow_dispatch with full-suite=true.
+
+on:
+  pull_request:
+    branches: [vionix/main]
+    paths: &paths
+      - src/**
+      - third_party/**
+      - queries/**
+      - cmake/**
+      - CMakeLists.txt
+      - ohanalabs/docker/smoke.sh
+      - .github/workflows/vionix-cpp-ripwire.yaml
+  push:
+    branches: [vionix/main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      full-suite:
+        description: Also run upstream's full gate suite (test/pargates.py, about 1 h per leg)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vionix-cpp-ripwire-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 🛠️ ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            label: ubuntu-24.04 x64 (clang, Release)
+            artifact: ripwire-linux-x64
+            cc: clang
+            cxx: clang++
+          - os: macos-26
+            label: macos-26 arm64 (AppleClang, Release)
+            artifact: ripwire-macos-arm64
+            cc: ''
+            cxx: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.full-suite && 120 || 45 }}
+    env:
+      # The same pins as upstream's macOS legs (Xcode 26.6, minimum macOS 14.0); empty and inert on Linux.
+      DEVELOPER_DIR: ${{ matrix.os == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '' }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.os == 'macos-26' && '14.0' || '' }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0 # the history verbs and the churn gates read real git history
+          persist-credentials: false
+
+      - name: 📦 tooling (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libxml2-utils ripgrep bc
+
+      - name: 📦 tooling (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ripgrep
+
+      - name: ⚙️ configure (Release, portable)
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: 🛠️ build
+        run: cmake --build build -j
+
+      - name: 🔎 version, emitter, architecture
+        run: |
+          ./build/ripwire --version
+          ./build/ripwire --version | grep -q 'emit=std::print'
+          file build/ripwire
+
+      - name: 🔁 determinism (two --no-cache runs, byte-identical) and well-formed XML
+        run: |
+          ./build/ripwire test/fixture --no-cache > "$RUNNER_TEMP/run_a.xml"
+          ./build/ripwire test/fixture --no-cache > "$RUNNER_TEMP/run_b.xml"
+          cmp "$RUNNER_TEMP/run_a.xml" "$RUNNER_TEMP/run_b.xml"
+          xmllint --noout "$RUNNER_TEMP/run_a.xml"
+
+      - name: 🧪 Rekorda smoke (ohanalabs/docker/smoke.sh) against this binary
+        run: |
+          set -o pipefail # the tee must not mask a smoke failure
+          PATH="$GITHUB_WORKSPACE/build:$PATH" bash ohanalabs/docker/smoke.sh 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+
+      - name: 🧱 upstream full gate suite (opt-in)
+        if: inputs.full-suite
+        run: python3 test/pargates.py . build/ripwire -j 3 --budget-scale 4 --no-alone-retry
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: build/ripwire
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: 📝 run summary
+        if: always()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          STATUS: ${{ job.status }}
+          LABEL: ${{ matrix.label }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const p = `${process.env.RUNNER_TEMP}/smoke.log`;
+            const log = fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split('\n').filter((l) => /^(==>|ok |FAIL)/.test(l)).join('\n') : '(no smoke log — an earlier step failed)';
+            await core.summary
+              .addHeading(`🛠️ ripwire C++ build — ${process.env.LABEL}`)
+              .addRaw(`Result: **${process.env.STATUS}**\n\n`)
+              .addCodeBlock(log, 'text')
+              .write();
