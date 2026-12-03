@@ -16,7 +16,7 @@ W="$(mktemp -d)"
 OUT="$(mktemp -d)" # outside the tree: an output written inside it is crawled by the next run (REFERENCE_GUIDE §8)
 cd "$W"
 git init -q -b main .
-git config user.email smoke@example.invalid
+git config user.email smoke # any string works; no "@", so upstream's public-content gate (arm 5b) passes
 git config user.name smoke
 mkdir -p worker vote
 cat > worker/Program.cs <<'CS'

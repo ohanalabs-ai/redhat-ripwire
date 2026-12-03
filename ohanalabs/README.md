@@ -46,7 +46,8 @@ docker run --rm --network none --read-only --tmpfs /tmp -e HOME=/tmp \
 1. Fetch the upstream tag: `git fetch upstream tag vX.Y.Z`.
 2. Branch from it: `git switch -c sync/vX.Y.Z vX.Y.Z^{commit}`.
 3. Carry over the OhanaLabs files: `git checkout origin/vionix/main -- ohanalabs docker-compose.vionix.yaml .dockerignore
-   .github/workflows/vionix-docker-ripwire.yaml .github/workflows/vionix-smoke-ripwire.yaml`.
+   .github/workflows/vionix-docker-ripwire.yaml .github/workflows/vionix-smoke-ripwire.yaml
+   .github/workflows/vionix-cpp-ripwire.yaml`.
 4. Bump `RIPWIRE_UPSTREAM_VERSION` in `docker-compose.vionix.yaml`.
 5. Open a PR against `vionix/main`. The smoke workflow must pass.
 6. Reset `vionix/main` to the merged result.
