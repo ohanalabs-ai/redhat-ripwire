@@ -103,7 +103,12 @@ jobs:
           cmp "$RUNNER_TEMP/run_a.xml" "$RUNNER_TEMP/run_b.xml"
           xmllint --noout "$RUNNER_TEMP/run_a.xml"
 
-      - name: 🔌 build the Rekorda wrapper (ohanalabs/engram, the runner's Go)
+      - name: 🐹 Go for the Rekorda wrapper (macOS runners ship none)
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: ohanalabs/engram/go.mod
+          cache: false
+      - name: 🔌 build the Rekorda wrapper (ohanalabs/engram)
         run: |
           go version
           cd ohanalabs/engram && go test ./... && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/ripwire-engram" ./cmd/ripwire-engram
