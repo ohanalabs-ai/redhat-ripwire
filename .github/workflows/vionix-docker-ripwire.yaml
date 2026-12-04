@@ -22,6 +22,7 @@ on:
       - "cmake/**"
       - "CMakeLists.txt"
       - "ohanalabs/docker/ripwire.Dockerfile"
+      - "ohanalabs/engram/**"
       - "docker-compose.vionix.yaml"
       - ".dockerignore"
   push:
@@ -34,6 +35,7 @@ on:
       - "cmake/**"
       - "CMakeLists.txt"
       - "ohanalabs/docker/ripwire.Dockerfile"
+      - "ohanalabs/engram/**"
       - "docker-compose.vionix.yaml"
       - ".dockerignore"
   workflow_dispatch:
