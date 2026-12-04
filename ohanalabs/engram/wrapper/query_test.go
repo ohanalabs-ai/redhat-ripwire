@@ -130,14 +130,14 @@ func TestRunQueryRefusalKeepsTheReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Outcome.WrapperExit != 2 || !strings.HasPrefix(r.Run.Reason, "ripwire: --json is not yet supported for --uses") {
-		t.Errorf("MUST FAIL: a refusal is exit 2 and keeps ripwire's reason: %+v", r)
+	if r.Outcome.WrapperExit != 1 || r.Run.Effect != "refused" || !strings.HasPrefix(r.Run.Reason, "ripwire: --json is not yet supported for --uses") {
+		t.Errorf("a refusal is exit 1 (its record survives), effect refused, and keeps ripwire's reason: %+v", r)
 	}
 	if !strings.Contains(r.Outcome.Warning, "--uses") {
 		t.Errorf("the reason reaches the warning (stderr line): %q", r.Outcome.Warning)
 	}
-	if _, err := os.Stat(filepath.Join(e.Out, "query-result")); err == nil {
-		t.Errorf("MUST FAIL: no query-result for a refused query")
+	if _, err := os.Stat(filepath.Join(e.Out, "query-result")); err != nil {
+		t.Errorf("a refused query keeps query-result (ripwire's found=0 answer names what to retry): %v", err)
 	}
 	b, _ := os.ReadFile(filepath.Join(e.Out, "query-run.json"))
 	if !bytes.Contains(b, []byte(`"reason": "ripwire: --json is not yet supported`)) {
@@ -146,7 +146,7 @@ func TestRunQueryRefusalKeepsTheReason(t *testing.T) {
 }
 
 func TestRunQueryExitMapping(t *testing.T) {
-	for code, want := range map[int]int{0: 0, 2: 0, 3: 1, 4: 0, 5: 1, 9: 2} {
+	for code, want := range map[int]int{0: 0, 1: 1, 2: 0, 3: 1, 4: 0, 5: 1, 9: 2} {
 		e := env(t, tree(t))
 		qq, _ := ParseQuery(q(t, "T1", "--callers=UpdateVote", "--json"))
 		r, err := RunQuery(context.Background(), e, &capFake{out: "{}", code: code}, qq)
@@ -185,5 +185,32 @@ func TestQueryModeManifest(t *testing.T) {
 	}
 	if field(qm, "version") != DefaultVersion || field(def, "version") != DefaultVersion {
 		t.Errorf("versions: default %q, query %q, wrapper %q", field(def, "version"), field(qm, "version"), DefaultVersion)
+	}
+}
+
+func TestDiagKeepsTheTail(t *testing.T) {
+	d := NewDiag()
+	d.Write([]byte(strings.Repeat("a", DiagMax)))
+	d.Write([]byte("ripwire: the reason\n"))
+	b := d.Bytes()
+	if len(b) != DiagMax || !strings.HasSuffix(string(b), "ripwire: the reason\n") {
+		t.Errorf("the tail keeps the LAST %d bytes: len %d, suffix %q", DiagMax, len(b), b[len(b)-20:])
+	}
+	e := env(t, tree(t))
+	if err := d.WriteFile(e); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(e.Out, "diagnostics.txt"))
+	if !bytes.Equal(got, b) {
+		t.Errorf("diagnostics.txt = the tail")
+	}
+}
+
+func TestManifestsDeclareDiagnostics(t *testing.T) {
+	for _, p := range []string{"../engram-analyzer.yaml", "../engram-analyzer.query.yaml"} {
+		b, _ := os.ReadFile(p)
+		if !bytes.Contains(b, []byte("path: diagnostics.txt")) {
+			t.Errorf("%s must declare diagnostics.txt in produces (the runner collects only declared paths)", p)
+		}
 	}
 }

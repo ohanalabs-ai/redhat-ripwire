@@ -97,13 +97,13 @@ type Capturer interface {
 	Capture(ctx context.Context, dir string, env []string, name string, args ...string) (stdout, stderrTail []byte, code int, err error)
 }
 
-// Capture runs like Run and also keeps the last 4 KiB of stderr (still streamed to the wrapper's own stderr).
+// Capture runs like Run and also keeps the last 4 KiB of stderr (still streamed to Stderr, so diagnostics.txt has it too).
 func (Exec) Capture(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, []byte, int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir, cmd.Env = dir, env
 	var out bytes.Buffer
 	tail := &tailBuf{max: 4 << 10}
-	cmd.Stdout, cmd.Stderr = &out, io.MultiWriter(os.Stderr, tail)
+	cmd.Stdout, cmd.Stderr = &out, io.MultiWriter(Stderr, tail)
 	err := cmd.Run()
 	if err == nil {
 		return out.Bytes(), tail.b, 0, nil

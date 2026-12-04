@@ -10,7 +10,7 @@ func TestMapExitTable(t *testing.T) {
 		effect     string
 	}{
 		{0, 0, "claims"},
-		{1, 2, "failed"},
+		{1, 1, "refused"}, // owner 2026-12-04: the refusal's record must survive (exit 1 = partial, artifacts collected)
 		{2, 0, "unknowns:gate"},
 		{3, 1, "unknowns:truncated"},
 		{4, 0, "unknowns:test-obligation"},

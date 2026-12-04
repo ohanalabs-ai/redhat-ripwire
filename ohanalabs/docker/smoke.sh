@@ -113,6 +113,15 @@ set +e
   CODEINTEL_QUERY='{"row":"T1","argvTokens":["--mcp"],"limit":1,"depth":1,"budget":1}' "$WR" query > /dev/null 2>&1); rc=$?
 set -e
 [ "$rc" -eq 2 ] || fail "a non-allow-listed token (--mcp): exit $rc, want 2"
-ok "query: callers name Main at worker/Program.cs:3, byte-identical twice; --mcp refused (exit 2)"
+# a RIPWIRE refusal (unknown symbol): exit 1 so its record survives (owner 2026-12-04), reason in query-run.json + diagnostics.txt
+set +e
+(cd / && env -i PATH="$PATH" REPO_NODE_ID=devsecops::repo::github.com/smoke/fixture REPO_ROOT="$W" ENGRAM_OUT="$W6/qd" \
+  CODEINTEL_QUERY='{"row":"T1","argvTokens":["--callers=NoSuchSymbolAnywhere","--json"],"limit":1,"depth":1,"budget":1}' "$WR" query > /dev/null 2>&1); rc=$?
+set -e
+[ "$rc" -eq 1 ] || fail "a ripwire refusal: exit $rc, want 1 (partial: the run record survives)"
+grep -q '"effect": "refused"' "$W6/qd/query-run.json" || { cat "$W6/qd/query-run.json"; fail "query-run.json effect is not refused"; }
+grep -q '"reason": "ripwire: --callers symbol not found' "$W6/qd/query-run.json" || { cat "$W6/qd/query-run.json"; fail "query-run.json lacks ripwire's reason"; }
+grep -q 'symbol not found' "$W6/qd/diagnostics.txt" || { cat "$W6/qd/diagnostics.txt"; fail "diagnostics.txt lacks ripwire's stderr"; }
+ok "query: callers name Main at worker/Program.cs:3, byte-identical twice; --mcp refused (exit 2); ripwire refusal -> exit 1 with its reason kept"
 
 echo "==> all smoke checks passed"

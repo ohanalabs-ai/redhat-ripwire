@@ -16,7 +16,8 @@ type Outcome struct {
 // MapExit is the design's §3.2 table, the only place a ripwire exit code is interpreted.
 //
 //	0 ok                    -> 0, claims
-//	1 refused (flag/verb)   -> 2, failed (a refusal is not a partial result)
+//	1 refused (flag/verb)   -> 1, refused: kept as a partial run so its record survives (owner 2026-12-04; the design's
+//	                          §3.2 said 2, and an exit-2 run's artifacts are never collected, so the reason was lost)
 //	2 gate fired            -> 0, the gate as an unknowns row
 //	3 over budget           -> 1, partial: truncated output kept
 //	4 test obligation open  -> 0, the obligation as an unknowns row
@@ -27,7 +28,7 @@ func MapExit(code int) Outcome {
 	case 0:
 		return Outcome{0, "claims", ""}
 	case 1:
-		return Outcome{2, "failed", "ripwire refused the request (exit 1)"}
+		return Outcome{1, "refused", "ripwire refused the request (exit 1)"}
 	case 2:
 		return Outcome{0, "unknowns:gate", "ripwire gate fired (exit 2)"}
 	case 3:

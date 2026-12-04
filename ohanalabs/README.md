@@ -52,8 +52,12 @@ carries `/opt/engram/bin/ripwire-engram`, a static Go binary built from `ohanala
   snapshot (`repo.bundle` + `engram-history.json` at `REPO_ROOT`) is unbundled there (never `git clone`), else the tree is
   indexed; writes `$ENGRAM_OUT/ripwire-ready.json` (no time, host or path: byte-identical across runs) and prints an
   empty-graph fragment. An empty tree is the contract's "no input" (exit 0, `metadata.no_input: true`).
-- exit codes: ripwire 0 → 0; 1 refused → 2; 2 gate → 0 (warning); 3 over budget → 1 (partial); 4 test obligation → 0
-  (warning); 5 memory guard → 1 (partial); anything else → 2 (`wrapper/exitmap.go`, table-tested).
+- exit codes: ripwire 0 → 0; 1 refused → **1** (effect `refused`; owner 2026-12-04: a partial run keeps its artifacts, so
+  the refusal's record and reason survive; the design's §3.2 said 2); 2 gate → 0 (warning); 3 over budget → 1 (partial);
+  4 test obligation → 0 (warning); 5 memory guard → 1 (partial); anything else → 2 (`wrapper/exitmap.go`, table-tested).
+- `diagnostics.txt` (declared in both manifests): the last 8 KiB of everything written to stderr, the wrapper's lines AND
+  ripwire's own, on every run. The Substrate runner keeps stderr only in memory and never logs it; this artifact is the
+  stderr of a sandbox run (collected for exit 0 and 1). A refusal's reason is also in `metadata.warnings` of the fragment.
 - `ripwire-engram query` (mode `query`, `ohanalabs/engram/engram-analyzer.query.yaml` → `/engram/modes/query.yaml`, analyzer
   `ripwire-query`; contract §1.2: the same entrypoint, `args: ["query"]`): one `code_*` row from `CODEINTEL_QUERY`
   (`api/codeintel/query-request.v1.json`, validated exactly: 4 KiB, no unknown field, row, ≤ 24 allow-listed `--verb[=value]`
@@ -80,9 +84,10 @@ carries `/opt/engram/bin/ripwire-engram`, a static Go binary built from `ohanala
 - **Reproduce a sandbox run locally:** the tree at `/repo` read-only, `--network none --read-only --cap-drop ALL`, a
   non-root uid, cwd `/`, `env -i PATH=… REPO_NODE_ID=… REPO_SHA=… REPO_ROOT=/repo ENGRAM_OUT=/workspace/out/x
   /opt/engram/bin/ripwire-engram index` (`--tmpfs /workspace:uid=<uid>`).
-- **A refused query loses its reason in Substrate:** ripwire exit 1 → wrapper exit 2 (design §3.2), and the runner collects
-  no artifact of an exit-2 run, so `query-run.json`'s `reason` survives only in a local run (stderr line `ripwire-engram
-  query: … reason="…"`). Example: `--uses=X --json` → "ripwire: --json is not yet supported for --uses".
+- **A refused query keeps its reason (since 2026-12-04):** ripwire exit 1 → wrapper exit 1 (effect `refused`), so
+  `query-run.json` (`reason`), `diagnostics.txt` and the fragment's `warnings` all carry it. Example: `--uses=X --json` →
+  "ripwire: --json is not yet supported for --uses". Only a true failure (exit 2: bad request, crash, over cap) loses its
+  artifacts; read the receipt's exitCode and reproduce locally.
 - **zsh does not word-split** an unquoted `$a`: `ripwire /repo $a` with `a="--callers=X --json"` passes ONE argument, and
   ripwire answers "symbol not found: X --json" (exit 1) while still printing an answer. Not a ripwire bug; use bash arrays.
 - **Known traps (2026-12-04):** on an arm64 Mac the amd64 image segfaults in the index run (signal 11: the emulator has no
