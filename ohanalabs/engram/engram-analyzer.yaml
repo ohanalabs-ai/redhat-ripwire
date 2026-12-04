@@ -1,0 +1,33 @@
+# Engram analyzer manifest (engram-analyzer/v1) for the ripwire image: the INDEX run of Rekorda's code intelligence
+# (vionix-engram docs/design/reib20-code-intelligence-and-ripwire.md §3.2, §4.3, entry `ripwire-index`). OhanaLabs-only file.
+# The runner starts the entrypoint below (a static Go wrapper), never the image ENTRYPOINT (`ripwire`); it writes
+# $ENGRAM_OUT/ripwire-ready.json (a readiness manifest, not an index: queries re-index) and prints an empty-graph fragment.
+# Base image: Ubuntu + uid 10001 (upstream's release binary is glibc-only), owner-approved 2026-12-04 as long as it runs in the
+# Substrate sandbox; the conformance gate checks this image in `report` mode, not `enforce`.
+contract: engram-analyzer/v1
+name: ripwire-index
+type: source
+version: v0.1.0
+description: >
+  Ripwire (redhat-et/ripwire v0.7.0) readiness for code_* queries: indexes the checkout (or the history snapshot when one is
+  staged), records files, languages, symbol/edge gauges and the map size in ripwire-ready.json. Deterministic, offline.
+deterministic: true
+phase: source
+sub_phase: code
+check: ripwire-index-readiness
+entrypoint: ["/opt/engram/bin/ripwire-engram", "index"]
+env:
+  required: [REPO_NODE_ID]
+  optional: [REPO_SHA, REPO_ROOT, ANALYZER_VERSION, ANALYZER_IMAGE]
+produces:
+  - name: ripwire-ready
+    path: ripwire-ready.json
+    mediaType: application/json
+resources: { cpu: 500m, memory: 1Gi }
+timeout: 120s
+egress: []
+executes_build: false
+build:
+  dockerfile: ohanalabs/docker/ripwire.Dockerfile
+  context: .
+  platforms: [linux/amd64, linux/arm64]

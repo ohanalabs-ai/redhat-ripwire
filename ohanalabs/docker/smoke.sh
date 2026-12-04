@@ -77,4 +77,25 @@ set -e
 [ "$rc" -eq 1 ] || fail "unknown symbol: exit $rc, want 1"
 ok "refused (exit 1): $(head -c 160 "$OUT/refused.err")"
 
+echo "==> 6 the Rekorda wrapper (engram-analyzer/v1 index run, ohanalabs/engram)"
+W6="$OUT/engram"
+mkdir -p "$W6"
+# the wrapper: in the image at /opt/engram/bin; elsewhere (the C++ workflow) built by the caller and passed as RIPWIRE_ENGRAM
+WR="${RIPWIRE_ENGRAM:-/opt/engram/bin/ripwire-engram}"
+[ -x "$WR" ] || fail "no wrapper at $WR (set RIPWIRE_ENGRAM to a built ohanalabs/engram/cmd/ripwire-engram)"
+# exactly what the Substrate runner does: cwd /, a fresh env, the manifest entrypoint (never the image ENTRYPOINT)
+(cd / && env -i PATH="$PATH" REPO_NODE_ID=devsecops::repo::github.com/smoke/fixture REPO_SHA="$(git -C "$W" rev-parse HEAD)" \
+  REPO_ROOT="$W" ENGRAM_OUT="$W6/a" "$WR" index > "$W6/frag-a.json") || fail "wrapper index exit $?"
+(cd / && env -i PATH="$PATH" REPO_NODE_ID=devsecops::repo::github.com/smoke/fixture REPO_SHA="$(git -C "$W" rev-parse HEAD)" \
+  REPO_ROOT="$W" ENGRAM_OUT="$W6/b" "$WR" index > "$W6/frag-b.json") || fail "wrapper index exit $? (2nd)"
+grep -q '"symbols"' "$W6/a/ripwire-ready.json" || { cat "$W6/a/ripwire-ready.json"; fail "no gauges in ripwire-ready.json"; }
+cmp -s "$W6/a/ripwire-ready.json" "$W6/b/ripwire-ready.json" || fail "ripwire-ready.json differs across two runs"
+grep -q '"analyzer":"ripwire-index"' "$W6/frag-a.json" || { cat "$W6/frag-a.json"; fail "fragment without metadata.analyzer"; }
+set +e
+(cd / && env -i PATH="$PATH" REPO_ROOT="$W" ENGRAM_OUT="$W6/c" "$WR" index > /dev/null 2>&1)
+rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "wrapper without REPO_NODE_ID: exit $rc, want 2"
+ok "wrapper: ripwire-ready.json byte-identical twice, fragment ok, no REPO_NODE_ID -> exit 2"
+
 echo "==> all smoke checks passed"

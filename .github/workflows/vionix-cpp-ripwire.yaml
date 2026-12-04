@@ -23,6 +23,7 @@ on:
       - cmake/**
       - CMakeLists.txt
       - ohanalabs/docker/smoke.sh
+      - ohanalabs/engram/**
       - .github/workflows/vionix-cpp-ripwire.yaml
   push:
     branches: [vionix/main]
@@ -102,10 +103,19 @@ jobs:
           cmp "$RUNNER_TEMP/run_a.xml" "$RUNNER_TEMP/run_b.xml"
           xmllint --noout "$RUNNER_TEMP/run_a.xml"
 
+      - name: 🐹 Go for the Rekorda wrapper (macOS runners ship none)
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: ohanalabs/engram/go.mod
+          cache: false
+      - name: 🔌 build the Rekorda wrapper (ohanalabs/engram)
+        run: |
+          go version
+          cd ohanalabs/engram && go test ./... && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/ripwire-engram" ./cmd/ripwire-engram
       - name: 🧪 Rekorda smoke (ohanalabs/docker/smoke.sh) against this binary
         run: |
           set -o pipefail # the tee must not mask a smoke failure
-          PATH="$GITHUB_WORKSPACE/build:$PATH" bash ohanalabs/docker/smoke.sh 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+          PATH="$GITHUB_WORKSPACE/build:$PATH" RIPWIRE_ENGRAM="$RUNNER_TEMP/ripwire-engram" bash ohanalabs/docker/smoke.sh 2>&1 | tee "$RUNNER_TEMP/smoke.log"
 
       - name: 🧱 upstream full gate suite (opt-in)
         if: inputs.full-suite

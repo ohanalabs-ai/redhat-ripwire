@@ -18,6 +18,8 @@
 #   - WORKDIR /workspace;
 #   - ENTRYPOINT ["ripwire"];
 #   - git is on the PATH for the history verbs;
+#   - /opt/engram/bin/ripwire-engram (static, ohanalabs/engram) is the Substrate manifest entrypoint, and /engram/analyzer.yaml
+#     is that manifest (ohanalabs/engram/engram-analyzer.yaml); the image ENTRYPOINT stays `ripwire` for direct use;
 #   - no network is needed at run time. Never pass a git URL as the root; Rekorda mounts a checkout read-only.
 #
 # Build: docker compose -f docker-compose.vionix.yaml build ripwire     (repo root; see ohanalabs/README.md)
@@ -61,6 +63,16 @@ RUN cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFETCHCONTENT_FULLY
 
 FROM bin-${RIPWIRE_BUILD} AS bin
 
+# ---- the Rekorda wrapper (ohanalabs/engram): the manifest entrypoint the Substrate runner starts (engram-analyzer/v1) ----
+# A static Go binary (no libc dependency), so it runs on this Ubuntu base and in any sandbox. It is the ONLY thing the runner
+# starts: it sets HOME/TMPDIR/XDG_CACHE_HOME to scratch, materializes the history snapshot and maps ripwire's exit codes.
+FROM golang:1.23-bookworm AS wrapper
+ARG VCS_REF=unknown
+WORKDIR /src
+COPY ohanalabs/engram/ /src/
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VCS_REF}" -o /out/ripwire-engram ./cmd/ripwire-engram \
+    && CGO_ENABLED=0 go test ./...
+
 FROM ${BASE_IMAGE} AS runtime
 ARG RIPWIRE_UPSTREAM_VERSION=0.7.0
 ARG RIPWIRE_BUILD=release
@@ -79,6 +91,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=bin /usr/local/bin/ripwire /usr/local/bin/ripwire
 COPY LICENSE THIRD_PARTY.md /usr/share/doc/ripwire/
+COPY --from=wrapper /out/ripwire-engram /opt/engram/bin/ripwire-engram
+COPY ohanalabs/engram/engram-analyzer.yaml /engram/analyzer.yaml
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && git config --system --add safe.directory '*'
