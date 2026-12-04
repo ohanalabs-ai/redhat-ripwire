@@ -98,4 +98,21 @@ set -e
 [ "$rc" -eq 2 ] || fail "wrapper without REPO_NODE_ID: exit $rc, want 2"
 ok "wrapper: ripwire-ready.json byte-identical twice, fragment ok, no REPO_NODE_ID -> exit 2"
 
+echo "==> 7 the Rekorda wrapper, query mode (CODEINTEL_QUERY, mode query: engram-analyzer.query.yaml)"
+Q='{"row":"T1","argvTokens":["--callers=UpdateVote","--json"],"limit":10,"depth":1,"budget":16000}'
+for n in a b; do
+  (cd / && env -i PATH="$PATH" REPO_NODE_ID=devsecops::repo::github.com/smoke/fixture REPO_SHA="$(git -C "$W" rev-parse HEAD)" \
+    REPO_ROOT="$W" ENGRAM_OUT="$W6/q$n" CODEINTEL_QUERY="$Q" "$WR" query > "$W6/qfrag-$n.json") || fail "wrapper query exit $?"
+done
+grep -q 'worker/Program.cs:3' "$W6/qa/query-result" || { cat "$W6/qa/query-result"; fail "query-result does not name Main at worker/Program.cs:3"; }
+cmp -s "$W6/qa/query-result" "$W6/qb/query-result" || fail "query-result differs across two runs"
+cmp -s "$W6/qa/query-run.json" "$W6/qb/query-run.json" || fail "query-run.json differs across two runs"
+grep -q '"analyzer":"ripwire-query"' "$W6/qfrag-a.json" || { cat "$W6/qfrag-a.json"; fail "query fragment without metadata.analyzer"; }
+set +e
+(cd / && env -i PATH="$PATH" REPO_NODE_ID=devsecops::repo::github.com/smoke/fixture REPO_ROOT="$W" ENGRAM_OUT="$W6/qc" \
+  CODEINTEL_QUERY='{"row":"T1","argvTokens":["--mcp"],"limit":1,"depth":1,"budget":1}' "$WR" query > /dev/null 2>&1); rc=$?
+set -e
+[ "$rc" -eq 2 ] || fail "a non-allow-listed token (--mcp): exit $rc, want 2"
+ok "query: callers name Main at worker/Program.cs:3, byte-identical twice; --mcp refused (exit 2)"
+
 echo "==> all smoke checks passed"

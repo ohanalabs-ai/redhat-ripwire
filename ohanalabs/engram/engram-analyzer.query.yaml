@@ -1,0 +1,38 @@
+# Engram analyzer manifest (engram-analyzer/v1), MODE `query` of the ripwire image (contract §1.2: the same image and
+# entrypoint as engram-analyzer.yaml, plus args). One code_* row as one cold ripwire call (vionix-engram reib20 design §4.4,
+# §4.7; R1 P7a): the request is CODEINTEL_QUERY (api/codeintel/query-request.v1.json, validated by the wrapper); the
+# wrapper runs `ripwire <root> <token>...` (argv, never a shell) on the history snapshot when one is staged, else the tree.
+# In the image at /engram/modes/query.yaml (byte-identical). OhanaLabs-only file.
+contract: engram-analyzer/v1
+name: ripwire-query
+type: source
+version: v0.1.0
+description: >
+  One Rekorda code_* query (callers, callees, impact, defs, expand, search, history...) answered by Ripwire from the
+  checkout: query-result is ripwire's stdout byte for byte (JSON with --json, else XML), query-run.json the deterministic
+  run record (row, tokens, exits, effect, ripwire's refusal reason, result size and sha256). The facade merges and verifies.
+deterministic: true
+phase: source
+sub_phase: code
+check: ripwire-query
+mode: query
+args: ["query"]
+entrypoint: ["/opt/engram/bin/ripwire-engram"]
+env:
+  required: [REPO_NODE_ID, CODEINTEL_QUERY]
+  optional: [REPO_SHA, REPO_ROOT, ANALYZER_VERSION, ANALYZER_IMAGE]
+produces:
+  - name: query-result
+    path: query-result
+    mediaType: application/octet-stream
+  - name: query-run
+    path: query-run.json
+    mediaType: application/json
+resources: { cpu: 500m, memory: 1Gi }
+timeout: 30s
+egress: []
+executes_build: false
+build:
+  dockerfile: ohanalabs/docker/ripwire.Dockerfile
+  context: .
+  platforms: [linux/amd64, linux/arm64]
