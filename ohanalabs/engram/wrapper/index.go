@@ -124,6 +124,19 @@ func Index(ctx context.Context, e Env, t Tool) (IndexResult, error) {
 	return res, os.WriteFile(filepath.Join(e.Out, "ripwire-ready.json"), append(b, '\n'), 0o644)
 }
 
+// ToolVersion is the first line of `ripwire --version` (capped), "" when it cannot be read: what actually ran.
+func ToolVersion(ctx context.Context, e Env, t Tool) string {
+	out, code, err := t.Run(ctx, "/", e.ToolEnv(), "ripwire", "--version")
+	if err != nil || code != 0 {
+		return ""
+	}
+	line := strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	if len(line) > 160 {
+		line = line[:160]
+	}
+	return line
+}
+
 // materialize returns the directory ripwire indexes. A history snapshot (repo.bundle + engram-history.json staged at
 // REPO_ROOT, design §3.2) is unbundled into scratch/repo, never with `git clone` (a clone maps only refs/heads/*).
 func materialize(ctx context.Context, e Env, t Tool) (root string, since *string, history bool, err error) {

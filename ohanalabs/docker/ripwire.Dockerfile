@@ -67,10 +67,13 @@ FROM bin-${RIPWIRE_BUILD} AS bin
 # A static Go binary (no libc dependency), so it runs on this Ubuntu base and in any sandbox. It is the ONLY thing the runner
 # starts: it sets HOME/TMPDIR/XDG_CACHE_HOME to scratch, materializes the history snapshot and maps ripwire's exit codes.
 FROM golang:1.23-bookworm AS wrapper
+# VCS_REF = the fork commit (compose: GITHUB_SHA in CI) -> metadata.revision; IMAGE_REPO -> metadata.image when the runner sets no
+# ANALYZER_IMAGE. The wrapper version is a constant equal to engram-analyzer.yaml `version` (tested).
 ARG VCS_REF=unknown
+ARG IMAGE_REPO=ghcr.io/ohanalabs-ai/redhat-ripwire/ripwire
 WORKDIR /src
 COPY ohanalabs/engram/ /src/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VCS_REF}" -o /out/ripwire-engram ./cmd/ripwire-engram \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.revision=${VCS_REF} -X main.image=${IMAGE_REPO}" -o /out/ripwire-engram ./cmd/ripwire-engram \
     && CGO_ENABLED=0 go test ./...
 
 FROM ${BASE_IMAGE} AS runtime
