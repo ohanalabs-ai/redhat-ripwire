@@ -96,6 +96,7 @@ COPY --from=bin /usr/local/bin/ripwire /usr/local/bin/ripwire
 COPY LICENSE THIRD_PARTY.md /usr/share/doc/ripwire/
 COPY --from=wrapper /out/ripwire-engram /opt/engram/bin/ripwire-engram
 COPY ohanalabs/engram/engram-analyzer.yaml /engram/analyzer.yaml
+COPY ohanalabs/engram/engram-analyzer.query.yaml /engram/modes/query.yaml
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
     && git config --system --add safe.directory '*'

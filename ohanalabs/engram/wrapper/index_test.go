@@ -144,7 +144,7 @@ func TestIndexHistoryModeUnbundlesWithoutClone(t *testing.T) {
 }
 
 func TestIndexExitCodes(t *testing.T) {
-	for code, want := range map[int]int{0: 0, 1: 2, 3: 1, 5: 1, 9: 2} {
+	for code, want := range map[int]int{0: 0, 1: 1, 3: 1, 5: 1, 9: 2} {
 		e := env(t, tree(t))
 		r, err := Index(context.Background(), e, &fake{out: canned, code: code})
 		if err != nil {

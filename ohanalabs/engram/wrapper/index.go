@@ -23,7 +23,7 @@ type Exec struct{}
 
 func (Exec) Run(ctx context.Context, dir string, env []string, name string, args ...string) ([]byte, int, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir, cmd.Env, cmd.Stderr = dir, env, os.Stderr
+	cmd.Dir, cmd.Env, cmd.Stderr = dir, env, Stderr
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	err := cmd.Run()
