@@ -57,6 +57,25 @@ carries `/opt/engram/bin/ripwire-engram`, a static Go binary built from `ohanala
 - `ripwire-engram query` (the `code_*` rows from `CODEINTEL_QUERY`) ships with vionix-engram R1 P7.
 - Tests: `cd ohanalabs/engram && go test ./...` (also run in the image build); smoke step 6 runs the wrapper in the image.
 
+### Debugging a wrapper run
+
+- **Who built it:** every fragment's `metadata` names the build. `version` is the wrapper (= `engram-analyzer.yaml`
+  `version`, tested); `revision` is the fork commit (CI: `GITHUB_SHA` through compose `VCS_REF`), so the published tag is
+  `vionix-main-<revision[:7]>`; `image` is the repository (or the runner's `ANALYZER_IMAGE`); `analyzer_runtime` is the
+  wrapper's Go version plus the first line of `ripwire --version` as it ran. Before 2026-12-04 the version said `local`.
+- **What it did:** stderr has one `ripwire-engram start:` line (mode, wrapper, revision, image, runtime, repo, sha, root,
+  out), one `ripwire-engram index:` line (effect, no_input, files) and one `ripwire-engram end:` line (exit, duration_ms).
+  The Substrate runner keeps only an 8 KiB stderr tail in memory and never logs it (it may name tenant paths), so on a
+  sandbox run read the **receipt** (`t/<tk>/receipts/<executionId>.json`: status, exitCode, durationMs, fragmentSha256) and
+  the **fragment** (`fragmentKey`); reproduce locally with the contract run below to see stderr.
+- **Reproduce a sandbox run locally:** the tree at `/repo` read-only, `--network none --read-only --cap-drop ALL`, a
+  non-root uid, cwd `/`, `env -i PATH=… REPO_NODE_ID=… REPO_SHA=… REPO_ROOT=/repo ENGRAM_OUT=/workspace/out/x
+  /opt/engram/bin/ripwire-engram index` (`--tmpfs /workspace:uid=<uid>`).
+- **Known traps (2026-12-04):** on an arm64 Mac the amd64 image segfaults in the index run (signal 11: the emulator has no
+  AVX) while `--version` works — not a bug, real amd64 nodes run it (0.45 s on rekorda-prd); Docker Desktop mounts an EMPTY
+  directory for paths it does not share (`/var/folders/...`), which the wrapper reports as no input; `--tmpfs` is `noexec`
+  by default.
+
 ## Upgrading to a new upstream release
 
 1. Fetch the upstream tag: `git fetch upstream tag vX.Y.Z`.

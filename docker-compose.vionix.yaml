@@ -12,7 +12,8 @@
 ####
 x-build-args: &build-args
   RIPWIRE_UPSTREAM_VERSION: ${RIPWIRE_UPSTREAM_VERSION:-0.7.0}
-  VCS_REF: ${VCS_REF:-local}
+  # CI (bake) has no VCS_REF but every Actions step has GITHUB_SHA: the wrapper's metadata.revision + the image label come from it.
+  VCS_REF: ${VCS_REF:-${GITHUB_SHA:-local}}
 
 services:
   # The CLI that Rekorda's code_* tools run at query time, in Substrate (network none, read-only checkout).
