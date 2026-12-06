@@ -1,0 +1,38 @@
+# Engram analyzer manifest (engram-analyzer/v1), MODE `verify` of the ripwire image (contract §1.2: the same image and
+# entrypoint as engram-analyzer.yaml, plus args). The facade's citations re-read in the checkout at the revision, inside the sandbox
+# (vionix-engram reib20 design §4.6 "Verify", §14.2 F4; R1 P7b-5): the request is CODEINTEL_VERIFY (ohanalabs.codeintel-verify.v1,
+# at most 64 citations, 32 KiB). verify-result.json carries one status per citation: verified (the symbol occurs in the cited
+# lines), contradicted (it does not, or the lines/file are not there) or unverified (no end line, no literal, path outside the tree,
+# file too large). Never file contents. In the image at /engram/modes/verify.yaml (byte-identical). OhanaLabs-only file.
+contract: engram-analyzer/v1
+name: ripwire-verify
+type: source
+version: v0.1.0
+description: >
+  Re-reads each cited path:startLine-endLine in the checkout and checks that the claim's symbol occurs in those lines;
+  verify-result.json (ohanalabs.codeintel-verify-result.v1) holds one status and a fixed reason per citation, in request order.
+deterministic: true
+phase: source
+sub_phase: code
+check: ripwire-verify
+mode: verify
+args: ["verify"]
+entrypoint: ["/opt/engram/bin/ripwire-engram"]
+env:
+  required: [REPO_NODE_ID, CODEINTEL_VERIFY]
+  optional: [REPO_SHA, REPO_ROOT, ANALYZER_VERSION, ANALYZER_IMAGE]
+produces:
+  - name: verify-result
+    path: verify-result.json
+    mediaType: application/json
+  - name: diagnostics   # the wrapper's stderr tail (8 KiB); the runner itself never keeps stderr
+    path: diagnostics.txt
+    mediaType: text/plain
+resources: { cpu: 250m, memory: 512Mi }
+timeout: 30s
+egress: []
+executes_build: false
+build:
+  dockerfile: ohanalabs/docker/ripwire.Dockerfile
+  context: .
+  platforms: [linux/amd64, linux/arm64]
