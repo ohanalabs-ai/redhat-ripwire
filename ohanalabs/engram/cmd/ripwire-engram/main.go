@@ -4,6 +4,8 @@
 //	                        (the default use: engram-analyzer.yaml's entrypoint has no argument, contract §1.2)
 //	ripwire-engram query    one code_* row from CODEINTEL_QUERY (mode `query`, engram-analyzer.query.yaml args ["query"]):
 //	                        write $ENGRAM_OUT/query-result (ripwire's stdout) + query-run.json, print the fragment
+//	ripwire-engram verify   the facade's citations re-read in the checkout (mode `verify`, engram-analyzer.verify.yaml args ["verify"]):
+//	                        CODEINTEL_VERIFY in, $ENGRAM_OUT/verify-result.json out (no fragment, no file contents)
 //
 // Exit codes follow the contract: 0 full, 1 partial (stdout valid), 2 failed (stdout discarded).
 // stderr (kept by the runner, never parsed) carries one "ripwire-engram start" and one "ripwire-engram end" line with the
@@ -42,8 +44,8 @@ func run(args []string) int {
 	if len(args) == 1 {
 		mode = args[0]
 	}
-	if len(args) > 1 || (mode != "index" && mode != "query") {
-		fmt.Fprintln(wrapper.Stderr, "usage: ripwire-engram [index|query]")
+	if len(args) > 1 || (mode != "index" && mode != "query" && mode != "verify") {
+		fmt.Fprintln(wrapper.Stderr, "usage: ripwire-engram [index|query|verify]")
 		return 2
 	}
 	e, err := wrapper.ReadEnv(os.Getenv)
@@ -68,6 +70,9 @@ func run(args []string) int {
 func index(ctx context.Context, e wrapper.Env, mode string, started time.Time) int {
 	if mode == "query" {
 		return query(ctx, e, started)
+	}
+	if mode == "verify" {
+		return verify(e)
 	}
 	r, err := wrapper.Index(ctx, e, wrapper.Exec{})
 	if err != nil {
@@ -110,4 +115,24 @@ func query(ctx context.Context, e wrapper.Env, started time.Time) int {
 		return 2
 	}
 	return r.Outcome.WrapperExit
+}
+
+func verify(e wrapper.Env) int {
+	r, err := wrapper.ParseVerify(os.Getenv("CODEINTEL_VERIFY"))
+	if err != nil {
+		fmt.Fprintln(wrapper.Stderr, "ripwire-engram verify:", err)
+		return 2
+	}
+	res, err := wrapper.RunVerify(e, r)
+	if err != nil {
+		fmt.Fprintln(wrapper.Stderr, "ripwire-engram verify:", err)
+		return 2
+	}
+	n := map[string]int{}
+	for _, x := range res.Results {
+		n[x.Status]++
+	}
+	fmt.Fprintf(wrapper.Stderr, "ripwire-engram verify: citations=%d verified=%d contradicted=%d unverified=%d\n",
+		len(res.Results), n[wrapper.StatusVerified], n[wrapper.StatusContradicted], n[wrapper.StatusUnverified])
+	return 0
 }
