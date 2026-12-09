@@ -23,6 +23,8 @@ func TestParseQuery(t *testing.T) {
 	ok := []string{
 		q(t, "T1", "--callers=UpdateVote", "--json"),
 		q(t, "E2", "--expand=UpdateVote"),
+		q(t, "X2", "--affected=worker/Program.cs"), // vionix-engram PR 299: the tests that reach a file (live 2026-12-09: was refused)
+		q(t, "I2", "--impact=worker/Program.cs", "--json"),
 		q(t, "S1", "--for=which components assume two candidates", "--json", "--token-budget=16000"),
 		q(t, "H3", "--hotspots", "--since=2a1b3c"),
 	}
