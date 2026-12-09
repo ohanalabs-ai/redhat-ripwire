@@ -29,7 +29,7 @@ const MaxResultBytes = 16 << 20
 
 var (
 	rowRe   = regexp.MustCompile(`^(S[12]|T[1-4]|I[1-3]|K[1-3]|H[1-3]|X[12]|E[12]|P)$`)
-	tokenRe = regexp.MustCompile(`^--(for|in|json|token-budget|callers|callees|path|impact|uses|lego|cochange|since|hotspots|owners|pack-task|expand|defs|plan-lanes)(=[^\x00-\x1f\x7f]*)?$`)
+	tokenRe = regexp.MustCompile(`^--(for|in|json|token-budget|callers|callees|path|impact|uses|lego|cochange|since|hotspots|owners|pack-task|affected|expand|defs|plan-lanes)(=[^\x00-\x1f\x7f]*)?$`)
 )
 
 // Query is CODEINTEL_QUERY, v1.
